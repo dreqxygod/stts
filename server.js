@@ -1,4 +1,5 @@
 
+
 const http = require("http");
 const WebSocket = require("ws");
 
@@ -25,40 +26,54 @@ function transmitirTodos(dados) {
   });
 }
 
-wss.on("connection", (ws) => {
-  console.log("Usuário conectado. Total:", wss.clients.size);
+wss.on("connection", ws => {
 
-  ws.on("message", (mensagem) => {
+  console.log("Novo usuário conectado.");
+
+  ws.on("message", mensagem => {
     try {
       const dados = JSON.parse(mensagem.toString());
 
-      if (dados.tipo === "publicar_status") {
-        if (
-          typeof dados.nome !== "string" ||
-          typeof dados.media !== "string" ||
-          !["image", "video"].includes(dados.mediaType)
-        ) return;
+      if (dados.tipo !== "publicar_status") return;
 
-        if (
-          !dados.media.startsWith("data:image/") &&
-          !dados.media.startsWith("data:video/")
-        ) return;
+      // ID único obrigatório
+      if (
+        typeof dados.userId !== "string" ||
+        !/^[a-f0-9-]{36}$/i.test(dados.userId)
+      ) return;
 
-        if (dados.media.length > 10 * 1024 * 1024) return;
+      if (
+        typeof dados.nome !== "string" ||
+        typeof dados.media !== "string"
+      ) return;
 
-        transmitirTodos({
-          tipo: "novo_status",
-          id: Date.now() + "-" + Math.random().toString(36).slice(2),
-          nome: dados.nome.slice(0, 40),
-          foto: typeof dados.foto === "string" ? dados.foto : "",
-          media: dados.media,
-          mediaType: dados.mediaType,
-          data: Date.now()
-        });
-      }
+      if (!["image", "video"].includes(dados.mediaType)) return;
+
+      const prefixo = dados.mediaType === "image"
+        ? /^data:image\/[a-zA-Z0-9.+-]+;base64,/
+        : /^data:video\/[a-zA-Z0-9.+-]+;base64,/;
+
+      if (!prefixo.test(dados.media)) return;
+
+      if (dados.media.length > 10 * 1024 * 1024) return;
+
+      transmitirTodos({
+        tipo: "novo_status",
+        id: Date.now() + "-" + Math.random().toString(36).slice(2),
+        userId: dados.userId,
+        nome: dados.nome.slice(0, 40),
+        foto: typeof dados.foto === "string"
+          ? dados.foto.slice(0, 500000)
+          : "",
+        media: dados.media,
+        mediaType: dados.mediaType,
+        data: Date.now()
+      });
+
+      console.log("Story recebido de:", dados.userId);
 
     } catch (erro) {
-      console.error("Erro ao processar mensagem:", erro.message);
+      console.error("Erro:", erro.message);
     }
   });
 
@@ -67,7 +82,7 @@ wss.on("connection", (ws) => {
   });
 
   ws.on("error", erro => {
-    console.error("WebSocket:", erro.message);
+    console.error(erro.message);
   });
 });
 
